@@ -1,11 +1,17 @@
 """Run: python run_tests.py  (needs playwright and pillow)"""
-import io, os, sys, tempfile, threading, functools, http.server
+import io, json, os, shutil, sys, tempfile, threading, functools, http.server
 from playwright.sync_api import sync_playwright
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXT = os.path.join(HERE, "..", "extension")
 SITE = tempfile.mkdtemp()
+# The tests cannot answer Chrome's permission prompt, so they load a copy that already has site access.
+manifest = json.load(open(os.path.join(EXT, "manifest.json")))
+asks_broad = "host_permissions" in manifest or "content_scripts" in manifest
+EXT = shutil.copytree(EXT, os.path.join(tempfile.mkdtemp(), "extension"))
+manifest["host_permissions"] = manifest["optional_host_permissions"]
+json.dump(manifest, open(os.path.join(EXT, "manifest.json"), "w"))
 COLORS = {"gray": (128, 128, 128), "skin": (198, 150, 120), "sky": (110, 160, 200), "red": (230, 20, 20), "yellow": (250, 210, 20)}
 for n, c in COLORS.items():
     Image.new("RGB", (60, 60), c).save(f"{SITE}/{n}.png")
@@ -42,6 +48,7 @@ def diff(a, b):
     return max(abs(x - y) for x, y in zip(a, b))
 
 with sync_playwright() as p:
+    check("no access to every site at install", not asks_broad)
     ctx = p.chromium.launch_persistent_context(tempfile.mkdtemp(), channel="chromium", headless=True,
         args=[f"--disable-extensions-except={EXT}", f"--load-extension={EXT}"])
     sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
@@ -74,6 +81,11 @@ with sync_playwright() as p:
     pg.goto(BASE + "dark.html")
     got = shot().getpixel((600, 400))
     check("already-dark page is left alone", got == (17, 17, 17), got)
+    other = f"http://localhost:{server.server_port}/frame.html"
+    pg.goto(BASE + "index.html")
+    pg.evaluate(f"document.body.insertAdjacentHTML('beforeend', '<iframe src=\"{other}\" style=\"position:absolute;left:200px;top:170px;width:60px;height:60px;border:0\">')")
+    got = shot().getpixel((230, 200))
+    check("iframe from another site keeps image color", diff(got, COLORS["skin"]) <= 12, got)
     pg.goto(BASE + "big.html")
     pg.wait_for_timeout(2500)
     cdp = ctx.new_cdp_session(pg)

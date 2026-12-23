@@ -12,16 +12,17 @@ Tabs that are already open work straight away, with no reload.
 
 ## Use
 
-Click the toolbar icon to turn dark mode on or off for the current site. The badge shows **ON** while it is active.
+Click the toolbar icon to turn dark mode on or off for the current site. The badge shows **ON** while it is active. The first time you turn it on for a site, Chrome asks you to allow access to that site.
 
 - The choice is remembered per hostname, in Chrome's synced storage.
 - Images, videos and CSS background images are inverted back, so they are not shown as negatives.
 - Pages that already have a dark background are left alone.
 - It works on `http` and `https` pages only.
+- Frames from other sites, such as embedded videos, keep their own colors.
 
 ## Known issue
 
-Vivid image colors look muted while dark mode is on, and 2 of the 17 tests fail because of it:
+Vivid image colors look muted while dark mode is on, and 2 of the 19 tests fail because of it:
 
 | Test color | Expected | Rendered |
 | --- | --- | --- |

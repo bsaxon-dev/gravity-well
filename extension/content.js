@@ -1,3 +1,7 @@
+// The script can be injected into a tab that already has it.
+if (!window.gravityWell) {
+window.gravityWell = true;
+
 const isTop = window === top;
 const MARK = "data-dt-bg";
 const INVERT = "invert(1) hue-rotate(180deg)";
@@ -16,7 +20,9 @@ style.textContent = `
 let active = false, queue = new Set(), scheduled = false;
 function mark(el) {
   const bg = getComputedStyle(el).backgroundImage;
-  const photo = el !== document.body && el !== document.documentElement && bg.includes("url(");
+  // Frames from other sites are not darkened inside, so show them in their own colors, like a photo.
+  const foreign = el.tagName === "IFRAME" && /^https?:/.test(el.src) && new URL(el.src).hostname !== location.hostname;
+  const photo = foreign || (el !== document.body && el !== document.documentElement && bg.includes("url("));
   if (photo !== el.hasAttribute(MARK)) el.toggleAttribute(MARK, photo);
 }
 function scan(deadline) {
@@ -48,7 +54,7 @@ function setActive(on) {
   if (on) {
     if (!style.isConnected) document.documentElement.appendChild(style);
     if (!active) {
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "src"] });
       add(document.documentElement);
     }
   } else {
@@ -86,6 +92,10 @@ if (isTop) {
   document.addEventListener("DOMContentLoaded", apply);
   addEventListener("load", apply);
 } else {
-  chrome.runtime.onMessage.addListener(m => { if (m.type === "frame") setActive(m.active); });
-  chrome.runtime.sendMessage({ type: "query" }).then(on => setActive(!!on)).catch(() => {});
+  // Only frames from the same site as the page follow it (blank frames have no hostname).
+  const follow = s => setActive(!!s && s.active && (!location.hostname || location.hostname === s.host));
+  let told = false; // a message from the page is newer than the answer to our question
+  chrome.runtime.onMessage.addListener(m => { if (m.type === "frame") { told = true; follow(m); } });
+  chrome.runtime.sendMessage({ type: "query" }).then(s => { if (!told) follow(s); }).catch(() => {});
+}
 }

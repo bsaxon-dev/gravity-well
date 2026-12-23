@@ -26,8 +26,8 @@ To darken a page, Gravity Well reads the current tab's address and the page's st
 | Permission | Use |
 | --- | --- |
 | `activeTab` | Act on the current tab when you click the toolbar icon |
-| Access to `http` and `https` sites | Apply dark mode on the sites you choose |
-| `scripting` | Make dark mode work in tabs that were already open when you installed the extension |
+| Access to a site, asked for one site at a time | Apply dark mode on the sites you choose |
+| `scripting` | Add the dark mode script to the sites you allowed, including tabs already open |
 | `storage` | Save your choices |
 
 ## Your choices
