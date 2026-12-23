@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+<style>
+circle, ellipse, path, g { transform-origin: 64px 64px; }
+.star { transform-box: fill-box; transform-origin: center; animation: twinkle 1.2s ease-in-out both; }
+@keyframes twinkle { 0% { opacity: 0 } 50% { opacity: 1; transform: scale(1.8) } 100% { opacity: 1 } }
+
+.one { animation: left 2.2s ease-out both; }
+.two { animation: right 2.2s ease-out both; }
+.core { animation: open 1s 1s ease-out both; }
+@keyframes left { from { opacity: 0; transform: translate(-40px, -30px) scale(.5) } to { opacity: 1; transform: none } }
+@keyframes right { from { opacity: 0; transform: translate(40px, 30px) scale(.5) } to { opacity: 1; transform: none } }
+@keyframes open { from { opacity: 0; transform: scale(.2) } to { opacity: 1; transform: none } }
+.shimmer { animation: appear-shimmer .6s 2.1s ease-in both; }
+@keyframes appear-shimmer { from { opacity: 0 } to { opacity: 1 } }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><radialGradient id="a"><stop offset="0" stop-color="#6d28d9" stop-opacity="1"/><stop offset="1" stop-color="#6d28d9" stop-opacity="0"/></radialGradient><radialGradient id="b"><stop offset="0" stop-color="#a21caf" stop-opacity="0.9"/><stop offset="1" stop-color="#a21caf" stop-opacity="0"/></radialGradient><clipPath id="c"><rect width="128" height="128" rx="24"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="128" height="128" fill="#08030f"/><ellipse class="one" cx="52" cy="46" rx="56" ry="44" fill="url(#a)"/><ellipse class="two" cx="82" cy="86" rx="50" ry="38" fill="url(#b)"/><circle cx="18" cy="22" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.00s"/><circle cx="104" cy="16" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.12s"/><circle cx="112" cy="62" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.24s"/><circle cx="16" cy="92" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.36s"/><circle cx="96" cy="108" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.48s"/><circle cx="40" cy="12" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.60s"/><circle cx="52" cy="114" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.72s"/><circle cx="116" cy="100" r="1.4" fill="#e9d5ff" class="star" style="animation-delay:0.84s"/><circle class="core" cx="64" cy="64" r="20" fill="#000" stroke="#e9d5ff" stroke-width="3"/><g class="shimmer"><circle cx="64" cy="64" r="24" fill="none" stroke="#d946ef" stroke-width="2" stroke-opacity="0.35" pathLength="100" stroke-dasharray="100 0" stroke-linecap="round" style="transform-origin:64px 64px"/><g style="transform-origin:64px 64px;animation:spin 5s linear infinite"><circle cx="64" cy="64" r="24" fill="none" stroke="#f5d0fe" stroke-width="1.2" stroke-opacity="0.9" pathLength="100" stroke-dasharray="9 4 3 9" stroke-linecap="round" style="transform-origin:64px 64px"/></g><g style="transform-origin:64px 64px;animation:spin 7s linear infinite reverse"><circle cx="64" cy="64" r="24" fill="none" stroke="#fff" stroke-width="0.8" stroke-opacity="0.9" pathLength="100" stroke-dasharray="2 11 5 7" stroke-linecap="round" style="transform-origin:64px 64px"/></g></g></g></svg>

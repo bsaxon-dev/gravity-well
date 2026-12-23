@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gravity Well options</title>
+<style>
+  /* Black until options.js applies the chosen theme, so the page never flashes white. */
+  :root { color-scheme: dark; --bg: #000; --fg: #fff; --link: #ff0; --border: #fff; --focus: #f38518; }
+  html { background: var(--bg); }
+  body { font: 15px/1.5 system-ui, sans-serif; color: var(--fg); margin: 0; padding: 20px 24px; min-width: 360px; }
+  h1 { display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: 32px; margin: 0 0 12px; }
+  h1 img { width: 32px; height: 32px; }
+  #art { width: 40px; height: 40px; margin: -4px 0; }
+  h2 { font-size: 16px; margin: 20px 0 4px; }
+  p { margin: 0 0 8px; }
+  a { color: var(--link); }
+  input, select, button { font: inherit; padding: 3px 8px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+  ::placeholder { color: var(--fg); opacity: 0.65; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+  table { border-collapse: collapse; margin: 0 0 8px; }
+  td { padding: 3px 12px 3px 0; }
+  .note { font-size: 13px; }
+</style>
+</head>
+<body>
+  <h1><img src="icons/icon128.png" alt="">Gravity Well<img id="art" alt=""></h1>
+  <p>Click the toolbar icon to turn high contrast on or off for a site. Right-click it to choose a theme.</p>
+  <p><strong>Default</strong> adapts to each page: it reads the hues and brightness of the page you are viewing and picks a matching high-contrast theme, updating as the page changes. Choose any other theme to keep one look, for all sites or for a single saved site.</p>
+  <h2>Theme</h2>
+  <p><select id="default" aria-label="Theme"></select></p>
+  <h2>Saved sites</h2>
+  <p class="note">High contrast is on for these sites. Adding or removing a site takes effect right away.</p>
+  <table id="sites"></table>
+  <p id="none">No sites yet.</p>
+  <form id="add">
+    <input id="site" placeholder="example.com" aria-label="Site to add" required>
+    <button>Add site</button>
+  </form>
+  <p style="margin-top: 16px"><button id="save" type="button">Save</button> <span id="status" role="status"></span></p>
+  <h2>Support and suggestions</h2>
+  <p>Email your questions and suggestions to <a href="mailto:support@hyperpotion.xyz" target="_blank">support@hyperpotion.xyz</a>.</p>
+  <p><a href="https://github.com/bsaxon-dev/gravity-well/blob/main/SUPPORT.md" target="_blank" rel="noopener">Support</a></p>
+  <script src="themes.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

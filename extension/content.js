@@ -3,33 +3,144 @@ if (!window.gravityWell) {
 window.gravityWell = true;
 
 const isTop = window === top;
-const MARK = "data-dt-bg";
-const INVERT = "invert(1) hue-rotate(180deg)";
-const RESTORE = "hue-rotate(180deg) invert(1)"; // exact reverse order
-const MEDIA = `img, video, picture > img, svg image, input[type=image], [${MARK}]`;
+// High contrast: the page's colors are replaced, not inverted, so photos and videos are left as they are.
+const FILL = "data-dt-fill"; // needs a solid black backing
+const FLAT = "data-dt-flat"; // has a gradient to remove
+const ICON = "data-dt-icon"; // small drawing to show in the text color
+const TONE = "data-dt-tone"; // red, amber or green on the page, kept so status stays readable
+const BOX = "data-dt-box"; // a card or panel with its own background, outlined so its edges show
+const READ = "data-dt-read"; // briefly lets the page's own text color through
 
 const style = document.createElement("style");
-style.textContent = `
-  ${isTop ? `html { filter: ${INVERT} !important; background: #fff; color-scheme: only light !important; }` : ""}
-  :is(${MEDIA}) { filter: ${RESTORE} !important; }
-  :is([${MARK}]) :is(img, video, svg image, [${MARK}]) { filter: none !important; }
-  :fullscreen, :fullscreen :is(${MEDIA}) { filter: none !important; }
+function paint(name) {
+  const c = THEMES[name] || THEMES.black;
+  const tones = ["bad", "warn", "ok"].map(k => `[${TONE}="${k}"]:not([${READ}]), [${TONE}="${k}"] *:not([${READ}]) { color: ${c[k]} !important; }`).join("\n  ");
+  const css = `
+  :root { color-scheme: ${c.light ? "light" : "dark"} !important; }
+  html, body { background: ${c.bg} !important; }
+  *, ::before, ::after { -webkit-text-fill-color: currentColor !important; border-color: ${c.border} !important; text-shadow: none !important; box-shadow: none !important; transition: none !important; }
+  *:not([${READ}]), ::before, ::after { color: ${c.fg} !important; }
+  [${FILL}] { background-color: ${c.bg} !important; }
+  [${FLAT}] { background-image: none !important; }
+  ${tones}
+  a:any-link:not([${READ}]), a:any-link *:not([${READ}]) { color: ${c.link} !important; }
+  [${BOX}] { outline: 1px solid ${c.border} !important; outline-offset: -1px; }
+  button, input, select, textarea { background-color: ${c.bg} !important; border: 1px solid ${c.border} !important; }
+  input[type=image] { border: 0 !important; }
+  :disabled, :disabled *, [aria-disabled="true"], [aria-disabled="true"] * { color: ${c.off} !important; border-color: ${c.off} !important; border-style: dashed !important; }
+  [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]) { outline: 3px solid ${c.accent} !important; outline-offset: -3px; }
+  ::placeholder { color: ${c.off} !important; }
+  ::selection { background: ${c.accent} !important; color: ${c.bg} !important; }
+  :focus-visible:focus-visible:focus-visible { outline: 3px solid ${c.focus} !important; outline-offset: 1px; }
+  svg text { fill: ${c.fg} !important; }
+  [${ICON}] { filter: brightness(0)${c.light ? "" : " invert(1)"} !important; }
 `;
+  if (style.textContent !== css) style.textContent = css; // rewriting it unchanged would count as a page change
+}
+// Auto picks the theme from the site's own main color.
+function themeFor(color) {
+  const [r, g, b, a = 1] = (color.match(/[\d.]+/g) || []).map(Number);
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  if (a <= 0.5 || !(d >= 40)) return; // gray, see-through or no color
+  const hue = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  return hue < 15 || hue >= 320 ? "cherry" : hue < 65 ? "ember" : hue < 160 ? "pine" : hue < 200 ? "deepsea" : hue < 255 ? "navy" : "nebula";
+}
+// Holds page transitions still while the page's own colors are read.
+const calm = document.createElement("style");
+calm.textContent = "*, ::before, ::after { transition: none !important; }";
 
-// Background images are only known from computed style, so scan for them in idle time.
+// Hue picks the family. A page without a strong color is matched by how bright it is.
+function matchPage() {
+  if (style.sheet) style.sheet.disabled = true; // read the page's own colors
+  const styleOf = selector => { const el = document.querySelector(selector); return el && getComputedStyle(el); };
+  const solid = color => color && !/, 0\)$/.test(color) && color !== "transparent" ? color : "";
+  const back = solid(styleOf("body")?.backgroundColor) || solid(styleOf("html")?.backgroundColor) || "rgb(255, 255, 255)";
+  const meta = () => {
+    const pen = document.createElement("canvas").getContext("2d");
+    pen.fillStyle = "#000";
+    pen.fillStyle = document.querySelector('meta[name="theme-color"]')?.content || "";
+    const hex = pen.fillStyle.match(/^#(..)(..)(..)$/);
+    return hex ? `rgb(${hex.slice(1).map(h => parseInt(h, 16))})` : pen.fillStyle;
+  };
+  const link = () => {
+    const color = styleOf("a[href]")?.color || "";
+    return color === "rgb(0, 0, 238)" ? "" : color; // the browser's own link blue says nothing about the site
+  };
+  let name;
+  for (const source of [meta, () => styleOf("header, [role=banner], nav")?.backgroundColor || "", () => back, link]) if ((name = themeFor(source()))) break;
+  if (style.sheet) style.sheet.disabled = false;
+  if (name) return name;
+  const [r, g, b] = back.match(/[\d.]+/g).map(Number);
+  const brightness = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return brightness > 0.6 ? "black" : brightness > 0.25 ? "graphite" : "slate";
+}
+
+// A site's own choice wins over the default, and with no choice at all it is Default (auto).
+let themeHost = location.hostname;
+let auto = "black"; // what Default last picked for this page; frames are told by the page
+let adapting = false, timer = 0;
+async function repaint() {
+  const { theme, siteThemes = {} } = await chrome.storage.sync.get(["theme", "siteThemes"]);
+  let name = [siteThemes[themeHost], theme].find(n => n === "auto" || THEMES[n]) || "auto";
+  adapting = name === "auto";
+  if (adapting) {
+    if (isTop && active && document.readyState === "complete") {
+      const next = matchPage();
+      if (next !== auto) { auto = next; chrome.runtime.sendMessage({ type: "state", active, auto }).catch(() => {}); }
+    }
+    name = auto;
+  }
+  paint(name);
+}
+// Look again shortly after the page changes, at most once a second.
+function adapt() {
+  if (isTop && adapting && !timer) timer = setTimeout(() => { timer = 0; repaint(); }, 1000);
+}
+paint("black");
+repaint();
+chrome.storage.onChanged.addListener((c, area) => { if (area === "sync" && (c.theme || c.siteThemes)) repaint(); });
+
+// Which status a color stands for, if it is a strong red, amber or green.
+function tone(color) {
+  const [r, g, b, a = 1] = (color.match(/[\d.]+/g) || []).map(Number);
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  if (a <= 0.5 || d < 80) return;
+  const hue = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  return hue < 20 || hue > 340 ? "bad" : hue < 55 ? "warn" : hue > 80 && hue < 170 ? "ok" : undefined;
+}
+
+// What an element needs depends on its computed style, so look at each one in idle time.
 let active = false, queue = new Set(), scheduled = false;
 function mark(el) {
-  const bg = getComputedStyle(el).backgroundImage;
-  // Frames from other sites are not darkened inside, so show them in their own colors, like a photo.
-  const foreign = el.tagName === "IFRAME" && /^https?:/.test(el.src) && new URL(el.src).hostname !== location.hostname;
-  const photo = foreign || (el !== document.body && el !== document.documentElement && bg.includes("url("));
-  if (photo !== el.hasAttribute(MARK)) el.toggleAttribute(MARK, photo);
+  for (const name of [FILL, FLAT, ICON, TONE, BOX]) el.removeAttribute(name); // read the page's own style
+  if (el === style || el === calm) return;
+  if (el.tagName.toLowerCase() === "svg") {
+    const { width, height } = el.getBoundingClientRect();
+    if (width <= 48 && height <= 48) el.setAttribute(ICON, "");
+    return;
+  }
+  const { backgroundImage: image, backgroundColor } = getComputedStyle(el);
+  const alpha = (backgroundColor.match(/[\d.]+/g) || [])[3] ?? 1;
+  const gradient = image.includes("gradient(") && !image.includes("url(");
+  // Text gets its own backing, so it stays readable on top of a light picture.
+  const text = [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
+  if (text || gradient || alpha > 0.5) el.setAttribute(FILL, "");
+  if (gradient) el.setAttribute(FLAT, "");
+  if ((alpha > 0.5 || gradient) && !el.matches("html, body, button, input, select, textarea")) el.setAttribute(BOX, "");
+  // A status shows as a colored badge, or as a text color that differs from the surroundings.
+  el.setAttribute(READ, "");
+  const own = getComputedStyle(el).color;
+  const status = tone(backgroundColor) || (el.parentElement && own !== getComputedStyle(el.parentElement).color && tone(own));
+  el.removeAttribute(READ);
+  if (status && el !== document.body && el !== document.documentElement && !el.closest("a[href]")) el.setAttribute(TONE, status);
 }
 function scan(deadline) {
+  let done = 0;
   for (const el of queue) {
     queue.delete(el);
     if (el.isConnected) mark(el);
-    if (deadline.timeRemaining() < 1) break;
+    // Out of idle time. After a timeout there is none, so still do a batch.
+    if (deadline.timeRemaining() < 1 && !(deadline.didTimeout && ++done < 300)) break;
   }
   scheduled = false;
   schedule();
@@ -44,21 +155,23 @@ function add(root) {
   schedule();
 }
 const observer = new MutationObserver(records => {
+  if (records.some(r => r.target !== style && r.target !== document.documentElement)) adapt();
   for (const r of records) {
     if (r.type === "attributes") { queue.add(r.target); schedule(); }
-    else r.addedNodes.forEach(add);
+    else { queue.add(r.target); r.addedNodes.forEach(add); schedule(); } // the target may have gained text
   }
 });
 
 function setActive(on) {
   if (on) {
-    if (!style.isConnected) document.documentElement.appendChild(style);
+    if (!style.isConnected) document.documentElement.append(calm, style);
     if (!active) {
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "src"] });
+      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
       add(document.documentElement);
     }
   } else {
     style.remove();
+    calm.remove();
     observer.disconnect();
     queue.clear();
   }
@@ -67,33 +180,22 @@ function setActive(on) {
 
 if (isTop) {
   let host = location.hostname, wanted = false;
-  // A page that is already dark should not be inverted back to light.
-  const alreadyDark = () => {
-    for (const el of [document.body, document.documentElement]) {
-      if (!el) continue;
-      const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || []).map(Number);
-      // Ignore our own white fallback on <html>.
-      if (a > 0.5 && !(el === document.documentElement && style.isConnected)) return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 100;
-    }
-    return false;
-  };
   const apply = () => {
-    let on = wanted;
-    if (on && document.body) {
-      style.remove(); // read the page's own colors
-      on = !alreadyDark();
-    }
-    setActive(on);
-    chrome.runtime.sendMessage({ type: "state", active: on }).catch(() => {});
+    setActive(wanted);
+    repaint();
+    chrome.runtime.sendMessage({ type: "state", active: wanted, auto }).catch(() => {});
   };
   const use = sites => { wanted = (sites || []).includes(host); apply(); };
   chrome.storage.sync.get("onSites").then(({ onSites }) => use(onSites));
   chrome.storage.onChanged.addListener((c, area) => { if (area === "sync" && c.onSites) use(c.onSites.newValue); });
-  document.addEventListener("DOMContentLoaded", apply);
-  addEventListener("load", apply);
+  // Stylesheets that arrive late change what elements need.
+  addEventListener("load", () => { if (active) { add(document.documentElement); repaint(); } });
 } else {
   // Only frames from the same site as the page follow it (blank frames have no hostname).
-  const follow = s => setActive(!!s && s.active && (!location.hostname || location.hostname === s.host));
+  const follow = s => {
+    if (s) { themeHost = s.host; auto = s.auto || auto; repaint(); } // blank frames use the page's site
+    setActive(!!s && s.active && (!location.hostname || location.hostname === s.host));
+  };
   let told = false; // a message from the page is newer than the answer to our question
   chrome.runtime.onMessage.addListener(m => { if (m.type === "frame") { told = true; follow(m); } });
   chrome.runtime.sendMessage({ type: "query" }).then(s => { if (!told) follow(s); }).catch(() => {});

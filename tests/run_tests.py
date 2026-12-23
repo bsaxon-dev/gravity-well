@@ -28,6 +28,26 @@ page = f"""<style>body{{margin:0;background:#fff;height:600px}} .bg{{background-
 <iframe src="frame.html" style="{box('f', 10, 170, 'border:0')}"></iframe>"""
 open(f"{SITE}/index.html", "w").write(page)
 open(f"{SITE}/frame.html", "w").write('<body style="margin:0;background:#fff"><img src="skin.png" style="display:block">')
+Image.new("RGB", (300, 80), (255, 255, 255)).save(f"{SITE}/white.png")
+open(f"{SITE}/contrast.html", "w").write("""<style>body{margin:0;background:#fff;color:#999;font:40px sans-serif}div,p,a,button{position:absolute;left:10px;margin:0;width:300px;height:60px}</style>
+<div style="top:10px;background:#eee"><span></span></div>
+<div style="top:90px;background:linear-gradient(#fff,#ddd)"></div>
+<img src="white.png" style="position:absolute;left:10px;top:170px"><p style="top:180px">Text on a picture</p>
+<a href="#x" style="top:270px">A link</a>""")
+open(f"{SITE}/status.html", "w").write("""<style>body{margin:12px;background:#fff;color:#888;font:15px sans-serif}.card{background:#f3f3f3;padding:8px;margin:8px 0;width:330px}.pic{background:#bfe0f5;padding:14px 8px;width:330px}</style>
+<h3>Help desk coverage</h3><p>Password resets are handled online. <a href="#x">Read the guide</a></p>
+<button>Submit</button> <button disabled id="off">Disabled</button> <button aria-pressed="true">Selected</button>
+<div class="card"><input placeholder="Search tickets"></div>
+<div class="card"><span id="ok" style="color:#1a8f3c">Online</span> &nbsp; <span id="warn" style="color:#c77700">Degraded</span> &nbsp; <span id="bad" style="color:#d22"><b id="child">Outage</b></span> &nbsp; <span id="badge" style="background:#d22;color:#fff;padding:2px 6px">Critical</span></div>
+<div class="pic"><span>Text on a picture</span></div>""")
+AUTO = {"#1565c0": "navy", "#2e7d32": "pine", "#00838f": "deepsea", "#6a1b9a": "nebula", "#c62828": "cherry", "#e65100": "ember", "#777777": "black"}
+for color, theme in AUTO.items():
+    open(f"{SITE}/auto-{theme}.html", "w").write(f'<meta name="theme-color" content="{color}"><body style="background:#fff">Page')
+open(f"{SITE}/auto-header.html", "w").write('<body style="background:#fff"><header style="background:#2e7d32">Top</header>')
+open(f"{SITE}/auto-link.html", "w").write('<body style="background:#fff"><a href="#x" style="color:#c62828">Link</a>')
+for name, back in (("black", "#fafafa"), ("graphite", "#777777"), ("slate", "#181818")):
+    open(f"{SITE}/auto-bright-{name}.html", "w").write(f'<body style="background:{back}">Page')
+open(f"{SITE}/auto-frame.html", "w").write('<meta name="theme-color" content="#2e7d32"><body style="background:#fff"><iframe src="auto-link.html"></iframe>')
 open(f"{SITE}/dark.html", "w").write('<body style="margin:0;background:#111;height:600px">')
 open(f"{SITE}/big.html", "w").write("<body style='background:#fff'>" + "<div><span>row</span></div>" * 10000)
 
@@ -78,9 +98,52 @@ with sync_playwright() as p:
     im = shot()
     check("second click turns it off", im.getpixel((600, 400)) == (255, 255, 255) and diff(im.getpixel((40, 120)), COLORS["sky"]) <= 3)
     toggle()
-    pg.goto(BASE + "dark.html")
-    got = shot().getpixel((600, 400))
-    check("already-dark page is left alone", got == (17, 17, 17), got)
+    pg.goto(BASE + "contrast.html")
+    im = shot()
+    for name, xy in (("light card turns black", (200, 40)), ("gradient turns black", (200, 120)), ("text over a picture gets a black backing", (305, 185))):
+        check(name, im.getpixel(xy) == (0, 0, 0), im.getpixel(xy))
+    colour = lambda s: pg.evaluate(f"getComputedStyle(document.querySelector('{s}')).color")
+    check("gray text turns white", colour("p") == "rgb(255, 255, 255)", colour("p"))
+    check("links turn yellow", colour("a") == "rgb(255, 255, 0)", colour("a"))
+    pg.evaluate("document.querySelector('span').textContent='Added later'")
+    pg.wait_for_timeout(900)
+    check("text added later is backed", pg.evaluate("document.querySelector('span').hasAttribute('data-dt-fill')"))
+    pg.set_viewport_size({"width": 380, "height": 330})
+    pg.goto(BASE + "status.html")
+    shot()
+    def rgb(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    def contrast(a, b):
+        def lum(h):
+            v = [c / 255 for c in rgb(h)]
+            v = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in v]
+            return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
+        hi, lo = sorted([lum(a), lum(b)], reverse=True)
+        return (hi + .05) / (lo + .05)
+    palette, names = sw.evaluate("THEMES"), sw.evaluate("THEME_NAMES")
+    check("every theme has a name and colors", ["auto", *palette] == list(names), (list(palette), list(names)))
+    for name, c in palette.items():
+        low = {k: round(contrast(c[k], c["bg"]), 1) for k, least in (("fg", 7), ("link", 7), ("off", 4.5), ("bad", 4.5), ("warn", 4.5), ("ok", 4.5), ("border", 3), ("focus", 3), ("accent", 3)) if contrast(c[k], c["bg"]) < least}
+        check(f"theme {name} has enough contrast", not low, low)
+        check(f"theme {name} is in the icon menu", sw.evaluate(f"new Promise(r=>chrome.contextMenus.update('{name}',{{}},()=>r(!chrome.runtime.lastError)))"))
+    themes = {name: ("rgb(%d, %d, %d)" % rgb(c["fg"]), rgb(c["bg"])) for name, c in palette.items()}
+    for name, (text, back) in themes.items():
+        sw.evaluate(f"chrome.storage.sync.set({{theme:'{name}'}})")
+        im = shot()
+        check(f"theme {name}", colour("h3") == text and im.getpixel((375, 325)) == back, (colour("h3"), im.getpixel((375, 325))))
+        seen = [colour(s) for s in ("#ok", "#warn", "#bad", "#badge")]
+        check(f"theme {name} keeps status colors", len(set(seen[:3])) == 3 and text not in seen and seen[3] == seen[2] and colour("#child") == seen[2], seen)
+        check(f"theme {name} marks disabled", colour("#off") != text and pg.evaluate("getComputedStyle(document.querySelector('#off')).borderTopStyle") == "dashed")
+        pg.focus("a")
+        pg.keyboard.press("Tab")  # from the link to the Submit button
+        outline = lambda s: pg.evaluate(f"(e=>[e.outlineStyle,e.outlineColor])(getComputedStyle(document.querySelector('{s}')))")
+        card, focused, selected = outline(".card"), outline(":focus"), outline("[aria-pressed]")
+        check(f"theme {name} outlines cards", card[0] == "solid", card)
+        check(f"theme {name} has its own focus color", focused[0] == "solid" and focused[1] not in (card[1], selected[1]), (focused, selected))
+        check(f"theme {name} leaves disabled dashed", outline("#off")[0] == "none")
+        pg.screenshot(path=os.path.join(tempfile.gettempdir(), f"gravity-{name}.png"))
+        pg.evaluate("document.activeElement.blur()")
+    sw.evaluate("chrome.storage.sync.set({theme:'black'})")
+    pg.set_viewport_size({"width": 1280, "height": 720})
     other = f"http://localhost:{server.server_port}/frame.html"
     pg.goto(BASE + "index.html")
     pg.evaluate(f"document.body.insertAdjacentHTML('beforeend', '<iframe src=\"{other}\" style=\"position:absolute;left:200px;top:170px;width:60px;height:60px;border:0\">')")
@@ -93,6 +156,89 @@ with sync_playwright() as p:
     ms = pg.evaluate("""async()=>{const t=performance.now();for(let i=0;i<2000;i++){const d=document.createElement('div');d.textContent=i;document.body.prepend(d)}
         document.body.offsetHeight;const took=performance.now()-t;await new Promise(r=>setTimeout(r,1500));return took}""")
     check("adding 2000 elements to a big page stays quick", ms < 200, f"{ms:.0f} ms, longest task {pg.evaluate('long'):.0f} ms")
+    pg.set_viewport_size({"width": 520, "height": 640})
+    pg.goto(sw.evaluate("chrome.runtime.getURL(chrome.runtime.getManifest().options_ui.page)"))
+    links = pg.eval_on_selector_all("a", "a => a.map(x => x.href)")
+    check("options page offers support", links == ["mailto:support@hyperpotion.xyz", "https://github.com/bsaxon-dev/gravity-well/blob/main/SUPPORT.md"], links)
+    stored = lambda: sw.evaluate("chrome.storage.sync.get(null)")
+    def art():
+        pg.wait_for_timeout(600)
+        assert pg.evaluate("document.querySelector('#art').naturalWidth") > 0
+        return pg.evaluate("document.querySelector('#art').src.split('/').pop().split('.')[0]")
+    check("first visit shows the ring", art() == "ring", art())
+    pg.reload()
+    check("a later visit shows the eclipse", art() == "eclipse", art())
+    back = lambda: pg.evaluate("getComputedStyle(document.documentElement).backgroundColor")
+    check("options page is high contrast", back() == "rgb(0, 0, 0)", back())
+    check("options page shows the icon", pg.evaluate("document.querySelector('h1 img').naturalWidth") == 128)
+    pg.screenshot(path=os.path.join(tempfile.gettempdir(), "gravity-options-black.png"))
+    pg.fill("#site", "not a site")
+    pg.click("#add button")
+    check("options rejects a bad site", pg.inner_text("#status").startswith("Enter a site"), pg.inner_text("#status"))
+    pg.fill("#site", "https://localhost/some/page")
+    pg.click("#add button")
+    pg.wait_for_selector('tr[data-host="localhost"]')
+    check("options adds a site", "localhost" in stored()["onSites"], stored()["onSites"])
+    pg.select_option('tr[data-host="localhost"] select', label="Ember (warm charcoal)")
+    check("a theme waits for Save", "localhost" not in stored().get("siteThemes", {}))
+    pg.click("#save")
+    pg.wait_for_timeout(300)
+    check("saving shows the halo", art() == "halo", art())
+    check("options saves a site theme", stored()["siteThemes"] == {"localhost": "ember"}, stored().get("siteThemes"))
+    pg.screenshot(path=os.path.join(tempfile.gettempdir(), "gravity-options.png"))
+    site = ctx.new_page()
+    color = lambda url: (site.goto(url), site.wait_for_timeout(900), site.evaluate("getComputedStyle(document.body).backgroundColor"))[2]
+    own = color(f"http://localhost:{server.server_port}/status.html")
+    other = color(BASE + "status.html")
+    check("a site theme wins over the default", own == "rgb(28, 18, 16)" and other == "rgb(0, 0, 0)", (own, other))
+    site.close()
+    pg.select_option("#default", "slate")
+    pg.click("#save")
+    pg.wait_for_timeout(300)
+    check("options saves the default theme", stored()["theme"] == "slate", stored()["theme"])
+    check("options page follows the default theme", back() == "rgb(45, 50, 54)", back())
+    pg.click('tr[data-host="localhost"] button')
+    pg.wait_for_selector('tr[data-host="localhost"]', state="detached")
+    check("options removes a site", "localhost" not in stored()["onSites"] and stored()["siteThemes"] == {}, stored())
+    sw.evaluate("chrome.storage.sync.set({onSites: ['a.test', 'b.test', 'c.test']})")
+    pg.reload()
+    check("three saved sites is not many", art() == "eclipse", art())
+    pg.fill("#site", "localhost")
+    pg.click("#add button")
+    pg.wait_for_selector('tr[data-host="localhost"]')
+    pg.wait_for_timeout(300)
+    check("a fourth site shows the nebula", art() == "nebula", art())
+    pg.reload()
+    check("the nebula stays on later visits", art() == "nebula", art())
+    pg.wait_for_timeout(2600)
+    pg.screenshot(path=os.path.join(tempfile.gettempdir(), "gravity-options-art.png"))
+    sw.evaluate("chrome.storage.sync.set({theme: 'auto', onSites: ['127.0.0.1', 'localhost']})")
+    pg.wait_for_timeout(500)
+    site = ctx.new_page()
+    def auto(page):
+        site.goto(f"http://localhost:{server.server_port}/auto-{page}.html")
+        site.wait_for_timeout(1000)
+        return site.evaluate("getComputedStyle(document.body).backgroundColor")
+    want = lambda name: "rgb(%d, %d, %d)" % rgb(palette[name]["bg"])
+    for page, theme in [(t, t) for t in AUTO.values()] + [("header", "pine"), ("link", "cherry")]:
+        got = auto(page)
+        check(f"auto matches {page}", got == want(theme), (got, theme))
+    for name in ("black", "graphite", "slate"):
+        got = auto(f"bright-{name}")
+        check(f"default follows brightness: {name}", got == want(name), got)
+    auto("header")
+    site.evaluate("document.querySelector('header').style.background = '#1565c0'")
+    site.wait_for_timeout(2500)
+    got = site.evaluate("getComputedStyle(document.body).backgroundColor")
+    check("default adapts when the page changes", got == want("navy"), got)
+    auto("frame")
+    got = site.frames[1].evaluate("getComputedStyle(document.body).backgroundColor")
+    check("a frame follows the page's theme", got == want("pine"), got)
+    sw.evaluate("chrome.storage.sync.set({siteThemes: {localhost: 'ember'}})")
+    site.wait_for_timeout(600)
+    got = site.evaluate("getComputedStyle(document.body).backgroundColor")
+    check("a chosen theme wins over auto", got == want("ember"), got)
+    site.close()
     ctx.close()
 
     # A tab opened before the extension is added must respond without a reload.

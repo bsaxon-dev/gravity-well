@@ -12,27 +12,30 @@ Gravity Well does not send any data to its developer or to any third party. It h
 
 | Data | Why | Where |
 | --- | --- | --- |
-| Hostnames of the sites where you turned dark mode on | To apply your choice when you return to a site | Chrome's synced storage |
-| Whether dark mode is on in each tab | To show the badge and keep frames in the page consistent | Chrome's session storage, cleared when the browser closes |
+| Hostnames of the sites where you turned high contrast on | To apply your choice when you return to a site | Chrome's synced storage |
+| The theme you chose, for all sites or for a single site | To show pages the way you picked | Chrome's synced storage |
+| Whether you have opened the Options page before | To choose the picture shown on that page | Chrome's local storage, on this device |
+| Whether high contrast is on in each tab, the tab's hostname and the theme Default picked | To show the badge and keep frames in the page consistent | Chrome's session storage, cleared when the browser closes |
 
-If you have Chrome sync turned on, Google syncs the list of hostnames between your devices through your Google account. Google's handling of that data is covered by the [Google Privacy Policy](https://policies.google.com/privacy). The developer cannot see it.
+If you have Chrome sync turned on, Google syncs the list of hostnames and your theme choices between your devices through your Google account. Google's handling of that data is covered by the [Google Privacy Policy](https://policies.google.com/privacy). The developer cannot see it.
 
 ## What the extension reads
 
-To darken a page, Gravity Well reads the current tab's address and the page's styles, such as its background colors and background images. This happens on your device. Page content is not saved or transmitted.
+To restyle a page, Gravity Well reads the current tab's address, the page's structure and its styles, such as its colors, background images and declared theme color. This happens on your device. Page content is not saved or transmitted.
 
 ## Permissions
 
 | Permission | Use |
 | --- | --- |
 | `activeTab` | Act on the current tab when you click the toolbar icon |
-| Access to a site, asked for one site at a time | Apply dark mode on the sites you choose |
-| `scripting` | Add the dark mode script to the sites you allowed, including tabs already open |
+| Access to a site, asked for one site at a time | Apply high contrast on the sites you choose |
+| `scripting` | Add the high contrast script to the sites you allowed, including tabs already open |
 | `storage` | Save your choices |
+| `contextMenus` | Offer the theme menu when you right-click the toolbar icon |
 
 ## Your choices
 
-- To remove a site from the list, turn dark mode off for it with the toolbar icon.
+- To remove a site from the list, turn high contrast off for it with the toolbar icon, or remove it on the Options page. Removing it there also forgets its theme.
 - To remove the stored data, uninstall the extension.
 
 ## Limited use
