@@ -7,7 +7,8 @@ A Chrome extension for one-click, per-site dark mode. It applies a CSS inversion
 1. Download or clone this repository.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and select the `extension` folder.
-4. Reload any tabs that were already open.
+
+Tabs that are already open work straight away, with no reload.
 
 ## Use
 
@@ -20,7 +21,7 @@ Click the toolbar icon to turn dark mode on or off for the current site. The bad
 
 ## Known issue
 
-Vivid image colors look muted while dark mode is on, and 2 of the 15 tests fail because of it:
+Vivid image colors look muted while dark mode is on, and 2 of the 17 tests fail because of it:
 
 | Test color | Expected | Rendered |
 | --- | --- | --- |

@@ -82,6 +82,21 @@ with sync_playwright() as p:
         document.body.offsetHeight;const took=performance.now()-t;await new Promise(r=>setTimeout(r,1500));return took}""")
     check("adding 2000 elements to a big page stays quick", ms < 200, f"{ms:.0f} ms, longest task {pg.evaluate('long'):.0f} ms")
     ctx.close()
+
+    # A tab opened before the extension is added must respond without a reload.
+    ctx = p.chromium.launch_persistent_context(tempfile.mkdtemp(), channel="chromium", headless=True,
+        args=["--enable-unsafe-extension-debugging"], ignore_default_args=["--disable-extensions"])
+    pg = ctx.new_page()
+    pg.goto(BASE + "index.html")
+    ctx.browser.new_browser_cdp_session().send("Extensions.loadUnpacked", {"path": os.path.abspath(EXT)})
+    sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+    pg.wait_for_timeout(1000)
+    toggle()
+    im = shot()
+    check("tab open before install turns dark", sum(im.getpixel((600, 400))) < 60, im.getpixel((600, 400)))
+    got = im.getpixel((40, 200))
+    check("iframe in that tab keeps image color", diff(got, COLORS["skin"]) <= 12, got)
+    ctx.close()
 server.shutdown()
 print(f"\n{len(failed)} failed")
 sys.exit(1 if failed else 0)

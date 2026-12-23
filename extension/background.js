@@ -8,6 +8,17 @@ async function toggle(tab) {
 }
 chrome.action.onClicked.addListener(toggle);
 
+// Chrome only runs content scripts in pages loaded after install, so add ours to tabs already open.
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason !== "install") return;
+  const { matches, js } = chrome.runtime.getManifest().content_scripts[0];
+  for (const { id, discarded } of await chrome.tabs.query({ url: matches })) {
+    if (discarded) continue; // it loads afresh, with the script, when next opened
+    // Some pages, such as the Web Store, refuse scripts.
+    chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: js }).catch(() => {});
+  }
+});
+
 // The top page decides the state; its frames follow it.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!sender.tab) return;
