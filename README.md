@@ -17,7 +17,8 @@ Tabs that are already open work straight away, with no reload.
 Click the toolbar icon to turn high contrast on or off for the current site. The badge shows **ON** while it is active. The first time you turn it on for a site, Chrome asks you to allow access to that site, and the site is saved.
 
 - **Themes:** right-click the toolbar icon, or open the extension's **Options** page. **Default** reads the hues and brightness of each page and picks a matching theme. You can also choose one theme for all sites, or one for a single saved site.
-- **Options page:** add or remove saved sites, choose themes and find support.
+- **Options page:** add or remove saved sites, choose themes and find support. Changes apply as you make them.
+- **Constellations:** color-codes dates, times, amounts and directions on your saved sites. It is on by default, with a switch on the Options page. It can miss some or color the wrong words, and page text stays on your device.
 - Sites are remembered by hostname, in Chrome's synced storage.
 - Photos and videos keep their own colors. Red, amber and green status colors stay recognizable.
 - Text drawn on a canvas or inside a shadow root may not change.

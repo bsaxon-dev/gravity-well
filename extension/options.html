@@ -20,6 +20,11 @@
   table { border-collapse: collapse; margin: 0 0 8px; }
   td { padding: 3px 12px 3px 0; }
   .note { font-size: 13px; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+  input[role=switch] { appearance: none; box-sizing: border-box; width: 40px; height: 22px; margin: 0; padding: 0; border-radius: 11px; position: relative; cursor: pointer; }
+  input[role=switch]::before { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); transition: left 0.15s; }
+  input[role=switch]:checked { background: var(--link); border-color: var(--link); }
+  input[role=switch]:checked::before { left: 21px; background: var(--bg); }
 </style>
 </head>
 <body>
@@ -28,6 +33,9 @@
   <p><strong>Default</strong> adapts to each page: it reads the hues and brightness of the page you are viewing and picks a matching high-contrast theme, updating as the page changes. Choose any other theme to keep one look, for all sites or for a single saved site.</p>
   <h2>Theme</h2>
   <p><select id="default" aria-label="Theme"></select></p>
+  <h2>Constellations</h2>
+  <p><label class="switch"><input type="checkbox" role="switch" id="highlight"> Highlight key details</label></p>
+  <p class="note">Color-codes dates, times, amounts and directions on your saved sites so they're easier to spot. It can miss some or color the wrong words, and page text stays on your device.</p>
   <h2>Saved sites</h2>
   <p class="note">High contrast is on for these sites. Adding or removing a site takes effect right away.</p>
   <table id="sites"></table>
@@ -36,7 +44,7 @@
     <input id="site" placeholder="example.com" aria-label="Site to add" required>
     <button>Add site</button>
   </form>
-  <p style="margin-top: 16px"><button id="save" type="button">Save</button> <span id="status" role="status"></span></p>
+  <p class="note">Changes are saved as you make them. <span id="status" role="status"></span></p>
   <h2>Support and suggestions</h2>
   <p>Email your questions and suggestions to <a href="mailto:support@hyperpotion.xyz" target="_blank">support@hyperpotion.xyz</a>.</p>
   <p><a href="https://github.com/bsaxon-dev/gravity-well/blob/main/SUPPORT.md" target="_blank" rel="noopener">Support</a></p>

@@ -42,6 +42,8 @@ function paint(name, adapted) {
   ::selection { background: ${c.accent} !important; color: ${c.bg} !important; }
   :focus-visible:focus-visible:focus-visible { outline: 3px solid ${c.focus} !important; outline-offset: 1px; }
   svg text { fill: ${c.fg} !important; }
+  ::highlight(gw-info) { color: ${c.info} !important; -webkit-text-fill-color: ${c.info} !important; }
+  ::highlight(gw-place) { color: ${c.place} !important; -webkit-text-fill-color: ${c.place} !important; }
   [${ICON}] { filter: brightness(0)${c.light ? "" : " invert(1)"} !important; }
   [${MASK}] { background-color: ${c.fg} !important; }
   a:any-link [${MASK}], a:any-link[${MASK}] { background-color: ${link} !important; }
@@ -242,6 +244,7 @@ function setActive(on) {
     queue.clear();
   }
   active = on;
+  window.gwHighlighter?.(on);
 }
 
 if (isTop) {

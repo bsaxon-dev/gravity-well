@@ -13,7 +13,7 @@ function register() {
     await chrome.scripting.unregisterContentScripts();
     if (!matches.length) return;
     await chrome.scripting.registerContentScripts([{
-      id: "dark", matches, js: ["themes.js", "content.js"], runAt: "document_start", allFrames: true, matchOriginAsFallback: true,
+      id: "dark", matches, js: ["themes.js", "content.js", "highlight.js"], runAt: "document_start", allFrames: true, matchOriginAsFallback: true,
     }]);
   }));
 }
@@ -24,7 +24,7 @@ async function inject(host) {
   for (const { id, discarded } of await chrome.tabs.query({ url: patterns(host) })) {
     if (discarded) continue; // it loads afresh, with the script, when next opened
     // Some pages, such as the Web Store, refuse scripts.
-    await chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: ["themes.js", "content.js"] }).catch(() => {});
+    await chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, files: ["themes.js", "content.js", "highlight.js"] }).catch(() => {});
   }
 }
 

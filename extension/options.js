@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const say = text => { $("status").textContent = text; };
 const patterns = host => [`http://${host}/*`, `https://${host}/*`];
-const read = () => chrome.storage.sync.get({ onSites: [], siteThemes: {}, theme: "auto" });
+const read = () => chrome.storage.sync.get({ onSites: [], siteThemes: {}, theme: "auto", highlight: true });
 // The picture beside the title follows the settings; each one plays a short animation when shown.
 const show = name => { $("art").src = `art/${name}.svg?t=${Date.now()}`; }; // a fresh address replays it
 async function welcome() {
@@ -10,7 +10,12 @@ async function welcome() {
   show(onSites.length > 3 ? "nebula" : opened ? "eclipse" : "ring");
   await chrome.storage.local.set({ opened: true });
 }
-const changed = new Map(); // theme choices not saved yet: site ("" for the default) to theme
+// Every choice applies as soon as it is made.
+async function store(values) {
+  await chrome.storage.sync.set(values);
+  show("halo");
+  say("Saved");
+}
 
 function picker(select, value, first) {
   select.replaceChildren(...(first ? [new Option(first, "")] : []), ...Object.entries(THEME_NAMES).filter(([id]) => !first || id !== "auto").map(([id, name]) => new Option(name, id)));
@@ -18,19 +23,26 @@ function picker(select, value, first) {
 }
 
 async function render() {
-  const { onSites, siteThemes, theme } = await read();
+  const { onSites, siteThemes, theme, highlight } = await read();
   const colors = THEMES[theme] || THEMES.black; // the page follows the saved default theme
   for (const name of ["bg", "fg", "link", "border", "focus"]) document.documentElement.style.setProperty(`--${name}`, colors[name]);
   document.documentElement.style.colorScheme = colors.light ? "light" : "dark";
-  picker($("default"), changed.get("") ?? theme);
+  picker($("default"), theme);
+  $("highlight").checked = highlight;
+  const focused = document.activeElement?.getAttribute("aria-label"); // the rows are rebuilt below
   $("none").hidden = onSites.length > 0;
   $("sites").replaceChildren(...[...onSites].sort().map(host => {
     const row = document.createElement("tr");
     const select = document.createElement("select");
     const button = document.createElement("button");
     select.setAttribute("aria-label", `Theme for ${host}`);
-    picker(select, changed.get(host) ?? siteThemes[host], "Same as above");
-    select.onchange = () => { changed.set(host, select.value); say("Not saved yet"); };
+    picker(select, siteThemes[host], "Same as above");
+    select.onchange = async () => {
+      const { siteThemes } = await read();
+      if (select.value) siteThemes[host] = select.value;
+      else delete siteThemes[host];
+      await store({ siteThemes });
+    };
     button.type = "button";
     button.textContent = "Remove";
     button.setAttribute("aria-label", `Remove ${host}`);
@@ -39,12 +51,12 @@ async function render() {
     for (const content of [host, select, button]) row.insertCell().append(content);
     return row;
   }));
+  if (focused) document.querySelector(`#sites [aria-label="${focused}"]`)?.focus();
 }
 
 async function remove(host) {
   const { onSites, siteThemes } = await read();
   delete siteThemes[host];
-  changed.delete(host);
   await chrome.storage.sync.set({ onSites: onSites.filter(h => h !== host), siteThemes });
   await chrome.permissions.remove({ origins: patterns(host) }).catch(() => {}); // give the access back
   show("halo");
@@ -69,20 +81,8 @@ $("add").onsubmit = event => {
   });
 };
 
-$("default").onchange = () => { changed.set("", $("default").value); say("Not saved yet"); };
-
-$("save").onclick = async () => {
-  const { siteThemes, theme } = await read();
-  for (const [host, value] of changed) {
-    if (!host) continue;
-    if (value) siteThemes[host] = value;
-    else delete siteThemes[host];
-  }
-  await chrome.storage.sync.set({ siteThemes, theme: changed.get("") ?? theme });
-  changed.clear();
-  show("halo");
-  say("Saved");
-};
+$("default").onchange = () => store({ theme: $("default").value });
+$("highlight").onchange = () => store({ highlight: $("highlight").checked });
 
 chrome.storage.onChanged.addListener((c, area) => { if (area === "sync") render(); });
 render();
