@@ -1,5 +1,7 @@
 # Gravity Well: Dark Mode Toggle
 
+**[Get Gravity Well from the Chrome Web Store](https://chromewebstore.google.com/detail/cpkmjdffodpgaemjmaflojemboonflpl?utm_source=item-share-cb)**
+
 A Chrome extension for one-click, per-site high contrast on dark themes. It recolors the page directly, with no color inversion and no Chrome flag.
 
 ## Install
