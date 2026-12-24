@@ -21,7 +21,7 @@ If you have Chrome sync turned on, Google syncs the list of hostnames and your t
 
 ## What the extension reads
 
-To restyle a page, Gravity Well reads the current tab's address, the page's structure and its styles, such as its colors, background images and declared theme color. This happens on your device. Page content is not saved or transmitted.
+To restyle a page, Gravity Well reads the current tab's address, the page's structure and its styles, such as its colors, background images and declared theme color. To keep logos and line drawings visible, it also checks how dark an image is, which can load that image again from the address the page already uses. All of this happens on your device. Page content is not saved or sent to the developer or anyone else.
 
 ## Permissions
 

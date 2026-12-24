@@ -10,10 +10,16 @@ const ICON = "data-dt-icon"; // small drawing to show in the text color
 const TONE = "data-dt-tone"; // red, amber or green on the page, kept so status stays readable
 const BOX = "data-dt-box"; // a card or panel with its own background, outlined so its edges show
 const READ = "data-dt-read"; // briefly lets the page's own text color through
+const MASK = "data-dt-mask"; // an icon cut out of its background color, filled with the text color
+const BACK = "data-dt-back"; // a picture the page puts on a light backing, which is kept but softened
+const INK = "data-dt-ink"; // dark line art on a see-through picture, lightened so it shows
+const SOFT = "#d4d4d4"; // Default's link color where the theme's own is yellow
 
 const style = document.createElement("style");
-function paint(name) {
+function paint(name, adapted) {
   const c = THEMES[name] || THEMES.black;
+  const soft = adapted && (name === "black" || name === "pine"); // the yellow-link themes Default can pick
+  const link = soft ? SOFT : c.link;
   const tones = ["bad", "warn", "ok"].map(k => `[${TONE}="${k}"]:not([${READ}]), [${TONE}="${k}"] *:not([${READ}]) { color: ${c[k]} !important; }`).join("\n  ");
   const css = `
   :root { color-scheme: ${c.light ? "light" : "dark"} !important; }
@@ -23,7 +29,8 @@ function paint(name) {
   [${FILL}] { background-color: ${c.bg} !important; }
   [${FLAT}] { background-image: none !important; }
   ${tones}
-  a:any-link:not([${READ}]), a:any-link *:not([${READ}]) { color: ${c.link} !important; }
+  a:any-link:not([${READ}]), a:any-link *:not([${READ}]) { color: ${link} !important; }
+  ${soft ? "p a:any-link { text-decoration: underline !important; }" : ""}
   [${BOX}] { outline: 1px solid ${c.border} !important; outline-offset: -1px; }
   button, input, select, textarea { background-color: ${c.bg} !important; border: 1px solid ${c.border} !important; }
   input[type=image] { border: 0 !important; }
@@ -34,6 +41,10 @@ function paint(name) {
   :focus-visible:focus-visible:focus-visible { outline: 3px solid ${c.focus} !important; outline-offset: 1px; }
   svg text { fill: ${c.fg} !important; }
   [${ICON}] { filter: brightness(0)${c.light ? "" : " invert(1)"} !important; }
+  [${MASK}] { background-color: ${c.fg} !important; }
+  a:any-link [${MASK}], a:any-link[${MASK}] { background-color: ${link} !important; }
+  [${BACK}] { background-color: #cfcfcf !important; }
+  [${INK}] { filter: invert(1) hue-rotate(180deg) !important; }
 `;
   if (style.textContent !== css) style.textContent = css; // rewriting it unchanged would count as a page change
 }
@@ -90,7 +101,7 @@ async function repaint() {
     }
     name = auto;
   }
-  paint(name);
+  paint(name, adapting);
 }
 // Look again shortly after the page changes, at most once a second.
 function adapt() {
@@ -109,17 +120,55 @@ function tone(color) {
   return hue < 20 || hue > 340 ? "bad" : hue < 55 ? "warn" : hue > 80 && hue < 170 ? "ok" : undefined;
 }
 
+// Whether a picture is mostly see-through with dark ink, like a wordmark or a line chart.
+const inks = new Map(); // address -> answer
+function darkInk(src) {
+  if (!inks.has(src)) inks.set(src, new Promise(done => {
+    const copy = new Image();
+    if (!src.startsWith("data:") && new URL(src, location.href).origin !== location.origin) copy.crossOrigin = "anonymous";
+    copy.onerror = () => done(false); // the other site does not let its pixels be read
+    copy.onload = () => {
+      const size = 48, canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const pen = canvas.getContext("2d", { willReadFrequently: true });
+      try {
+        pen.drawImage(copy, 0, 0, size, size);
+        const d = pen.getImageData(0, 0, size, size).data;
+        let clear = 0, solid = 0, dark = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 40) { clear++; continue; }
+          solid++;
+          if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] < 90) dark++;
+        }
+        done(solid > 0 && clear > size * size * 0.3 && dark > solid * 0.55);
+      } catch { done(false); }
+    };
+    copy.src = src;
+  }));
+  return inks.get(src);
+}
+function picture(img) {
+  if (!img.complete) { img.addEventListener("load", () => { queue.add(img); schedule(); }, { once: true }); return; }
+  const color = getComputedStyle(img).backgroundColor;
+  const [r, g, b, a = 1] = (color.match(/[\d.]+/g) || []).map(Number);
+  if (a > 0.5) { if (r + g + b > 500) img.setAttribute(BACK, ""); return; } // the page already backs it
+  const src = img.currentSrc || img.src;
+  if (src && !/\.jpe?g($|\?)/i.test(src)) darkInk(src).then(yes => { if (yes && active && (img.currentSrc || img.src) === src) img.setAttribute(INK, ""); });
+}
+
 // What an element needs depends on its computed style, so look at each one in idle time.
 let active = false, queue = new Set(), scheduled = false;
 function mark(el) {
-  for (const name of [FILL, FLAT, ICON, TONE, BOX]) el.removeAttribute(name); // read the page's own style
+  for (const name of [FILL, FLAT, ICON, TONE, BOX, MASK, BACK, INK]) el.removeAttribute(name); // read the page's own style
   if (el === style || el === calm) return;
   if (el.tagName.toLowerCase() === "svg") {
     const { width, height } = el.getBoundingClientRect();
     if (width <= 48 && height <= 48) el.setAttribute(ICON, "");
     return;
   }
-  const { backgroundImage: image, backgroundColor } = getComputedStyle(el);
+  if (el.tagName === "IMG") return picture(el);
+  const { backgroundImage: image, backgroundColor, maskImage } = getComputedStyle(el);
+  if (maskImage.includes("url(") && el.offsetWidth <= 200 && el.offsetHeight <= 64) return el.setAttribute(MASK, "");
   const alpha = (backgroundColor.match(/[\d.]+/g) || [])[3] ?? 1;
   const gradient = image.includes("gradient(") && !image.includes("url(");
   // Text gets its own backing, so it stays readable on top of a light picture.
@@ -166,7 +215,7 @@ function setActive(on) {
   if (on) {
     if (!style.isConnected) document.documentElement.append(calm, style);
     if (!active) {
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "src", "srcset"] });
       add(document.documentElement);
     }
   } else {

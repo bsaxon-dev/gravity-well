@@ -48,6 +48,19 @@ open(f"{SITE}/auto-link.html", "w").write('<body style="background:#fff"><a href
 for name, back in (("black", "#fafafa"), ("graphite", "#777777"), ("slate", "#181818")):
     open(f"{SITE}/auto-bright-{name}.html", "w").write(f'<body style="background:{back}">Page')
 open(f"{SITE}/auto-frame.html", "w").write('<meta name="theme-color" content="#2e7d32"><body style="background:#fff"><iframe src="auto-link.html"></iframe>')
+ink = Image.new("RGBA", (120, 40), (0, 0, 0, 0))
+for x in range(120):
+    for y in (18, 19, 20, 21): ink.putpixel((x, y), (20, 20, 20, 255))
+ink.save(f"{SITE}/ink.png")
+bright = Image.new("RGBA", (120, 40), (0, 0, 0, 0))
+bright.paste((250, 210, 20, 255), (0, 15, 120, 25))
+bright.save(f"{SITE}/bright.png")
+mask = "url(&quot;data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><circle cx='10' cy='10' r='9'/></svg>&quot;)"
+open(f"{SITE}/art.html", "w").write(f"""<body style="margin:0;background:#fff;height:300px">
+<span id="icon" style="display:block;width:20px;height:20px;background-color:#333;mask-image:{mask}"></span>
+<img id="chart" src="ink.png" style="display:block;background:#fff"><img id="ink" src="ink.png" style="display:block">
+<img id="bright" src="bright.png" style="display:block"><img id="other" src="ink.png" style="display:block">
+<img id="photo" src="skin.png" style="display:block"><p><a id="link" href="#x">A link</a></p>""")
 open(f"{SITE}/dark.html", "w").write('<body style="margin:0;background:#111;height:600px">')
 open(f"{SITE}/big.html", "w").write("<body style='background:#fff'>" + "<div><span>row</span></div>" * 10000)
 
@@ -104,10 +117,27 @@ with sync_playwright() as p:
         check(name, im.getpixel(xy) == (0, 0, 0), im.getpixel(xy))
     colour = lambda s: pg.evaluate(f"getComputedStyle(document.querySelector('{s}')).color")
     check("gray text turns white", colour("p") == "rgb(255, 255, 255)", colour("p"))
-    check("links turn yellow", colour("a") == "rgb(255, 255, 0)", colour("a"))
+    check("default links are muted white, not yellow", colour("a") == "rgb(212, 212, 212)", colour("a"))
     pg.evaluate("document.querySelector('span').textContent='Added later'")
     pg.wait_for_timeout(900)
     check("text added later is backed", pg.evaluate("document.querySelector('span').hasAttribute('data-dt-fill')"))
+    pg.goto(BASE + "art.html")
+    pg.evaluate(f"document.getElementById('other').src='http://localhost:{server.server_port}/ink.png'")  # another site, pixels not readable
+    for theme in ("auto", "black", "nebula", "slate", "amber", "pine"):
+        sw.evaluate(f"chrome.storage.sync.set({{theme:'{theme}'}})")
+        im = shot()
+        css = lambda i, k: pg.evaluate(f"getComputedStyle(document.getElementById('{i}')).{k}")
+        fg = sw.evaluate(f"THEMES['{'black' if theme == 'auto' else theme}'].fg")
+        want_fg = "rgb(%d, %d, %d)" % tuple(int(fg[i:i + 2], 16) for i in (1, 3, 5))
+        check(f"{theme}: cut-out icon shows in the text color", css("icon", "backgroundColor") == want_fg, css("icon", "backgroundColor"))
+        check(f"{theme}: a backed chart keeps a soft light backing", css("chart", "backgroundColor") == "rgb(207, 207, 207)" and css("chart", "filter") == "none")
+        check(f"{theme}: dark line art is lightened", "invert" in css("ink", "filter"), css("ink", "filter"))
+        check(f"{theme}: colored art and photos are untouched", css("bright", "filter") == css("photo", "filter") == "none")
+        check(f"{theme}: unreadable pictures are left alone", css("other", "filter") == "none")
+    sw.evaluate("chrome.storage.sync.set({theme:'black'})")
+    pg.wait_for_timeout(500)
+    check("a chosen Black theme keeps yellow links", colour("#link") == "rgb(255, 255, 0)", colour("#link"))
+    sw.evaluate("chrome.storage.sync.remove('theme')")
     pg.set_viewport_size({"width": 380, "height": 330})
     pg.goto(BASE + "status.html")
     shot()
@@ -196,6 +226,15 @@ with sync_playwright() as p:
     pg.click("#save")
     pg.wait_for_timeout(300)
     check("options saves the default theme", stored()["theme"] == "slate", stored()["theme"])
+    for where, select in (("all sites", "#default"), ("one site", 'tr[data-host="localhost"] select')):
+        pg.select_option(select, label="Yellow on black")
+        check(f"yellow on black can be chosen for {where}", pg.input_value(select) == "yellow")
+    pg.click("#save")
+    pg.wait_for_timeout(300)
+    check("yellow on black is saved", stored()["theme"] == "yellow" and stored()["siteThemes"] == {"localhost": "yellow"}, stored())
+    pg.select_option("#default", "slate")
+    pg.click("#save")
+    pg.wait_for_timeout(300)
     check("options page follows the default theme", back() == "rgb(45, 50, 54)", back())
     pg.click('tr[data-host="localhost"] button')
     pg.wait_for_selector('tr[data-host="localhost"]', state="detached")
