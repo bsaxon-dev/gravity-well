@@ -61,6 +61,11 @@ open(f"{SITE}/art.html", "w").write(f"""<body style="margin:0;background:#fff;he
 <img id="chart" src="ink.png" style="display:block;background:#fff"><img id="ink" src="ink.png" style="display:block">
 <img id="bright" src="bright.png" style="display:block"><img id="other" src="ink.png" style="display:block">
 <img id="photo" src="skin.png" style="display:block"><p><a id="link" href="#x">A link</a></p>""")
+open(f"{SITE}/links.html", "w").write("""<body style="background:#fff;color:#222;font:16px sans-serif">
+<nav><a id="menu" href="#a">World</a> News</nav><h2><a id="headline" href="#b">A big headline</a></h2>
+<p>Read the <a id="prose" href="#c">full report</a> today.</p><ul><li><a id="item" href="#d">Menu item</a></li><li>See <a id="listed" href="#e">the guide</a> first</li></ul>
+<p><em>Also <a id="nested" href="#f">this one</a></em></p><table><tr><td><a id="cell" href="#g">Value</a></td></tr></table>
+<a id="card" href="#h"><div>Card title</div></a><p id="late"></p>""")
 open(f"{SITE}/dark.html", "w").write('<body style="margin:0;background:#111;height:600px">')
 open(f"{SITE}/big.html", "w").write("<body style='background:#fff'>" + "<div><span>row</span></div>" * 10000)
 
@@ -137,6 +142,20 @@ with sync_playwright() as p:
     sw.evaluate("chrome.storage.sync.set({theme:'black'})")
     pg.wait_for_timeout(500)
     check("a chosen Black theme keeps yellow links", colour("#link") == "rgb(255, 255, 0)", colour("#link"))
+    sw.evaluate("chrome.storage.sync.remove('theme')")
+    pg.goto(BASE + "links.html")
+    pg.wait_for_timeout(900)
+    pg.evaluate("document.getElementById('late').innerHTML = 'Added <a id=\\'added\\' href=\\'#i\\'>afterwards</a> here'")
+    shot()
+    look = lambda i: pg.evaluate(f"(s=>[s.color,s.textDecorationLine])(getComputedStyle(document.getElementById('{i}')))")
+    for i in ("prose", "listed", "nested", "cell", "added"):
+        check(f"default: a link in text is blue and underlined ({i})", look(i) == ["rgb(156, 194, 255)", "underline"], look(i))
+    for i in ("menu", "headline", "item", "card"):
+        check(f"default: a headline or menu link stays muted white ({i})", look(i)[0] == "rgb(212, 212, 212)", look(i))
+    pg.screenshot(path=os.path.join(tempfile.gettempdir(), "gravity-links.png"))
+    sw.evaluate("chrome.storage.sync.set({theme:'black'})")
+    pg.wait_for_timeout(500)
+    check("a chosen theme treats all links alike", look("prose")[0] == look("menu")[0] == "rgb(255, 255, 0)", (look("prose"), look("menu")))
     sw.evaluate("chrome.storage.sync.remove('theme')")
     pg.set_viewport_size({"width": 380, "height": 330})
     pg.goto(BASE + "status.html")

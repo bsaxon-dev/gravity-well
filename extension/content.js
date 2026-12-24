@@ -13,7 +13,9 @@ const READ = "data-dt-read"; // briefly lets the page's own text color through
 const MASK = "data-dt-mask"; // an icon cut out of its background color, filled with the text color
 const BACK = "data-dt-back"; // a picture the page puts on a light backing, which is kept but softened
 const INK = "data-dt-ink"; // dark line art on a see-through picture, lightened so it shows
-const SOFT = "#d4d4d4"; // Default's link color where the theme's own is yellow
+const SOFT = "#d4d4d4"; // Default's color for headline and menu links where the theme's own is yellow
+const PROSE = "data-dt-prose"; // a link within running text, which has to show that it is one
+const BLUE = "#9cc2ff"; // and its color, with an underline, in that case
 
 const style = document.createElement("style");
 function paint(name, adapted) {
@@ -30,7 +32,7 @@ function paint(name, adapted) {
   [${FLAT}] { background-image: none !important; }
   ${tones}
   a:any-link:not([${READ}]), a:any-link *:not([${READ}]) { color: ${link} !important; }
-  ${soft ? "p a:any-link { text-decoration: underline !important; }" : ""}
+  ${soft ? `a:any-link[${PROSE}]:not([${READ}]), a:any-link[${PROSE}] *:not([${READ}]) { color: ${BLUE} !important; text-decoration: underline !important; }` : ""}
   [${BOX}] { outline: 1px solid ${c.border} !important; outline-offset: -1px; }
   button, input, select, textarea { background-color: ${c.bg} !important; border: 1px solid ${c.border} !important; }
   input[type=image] { border: 0 !important; }
@@ -156,10 +158,23 @@ function picture(img) {
   if (src && !/\.jpe?g($|\?)/i.test(src)) darkInk(src).then(yes => { if (yes && active && (img.currentSrc || img.src) === src) img.setAttribute(INK, ""); });
 }
 
+// Whether a link sits among other words. Headlines and menus already look clickable.
+const INLINE = /^(SPAN|EM|STRONG|B|I|U|SUP|SUB|SMALL|CITE|CODE|MARK|ABBR|TIME|Q)$/;
+function inText(a) {
+  if (!a.textContent.trim() || a.querySelector("h1, h2, h3, h4, h5, h6, p, div")) return false;
+  if (a.closest("h1, h2, h3, h4, h5, h6, nav, header, footer, button, [role=navigation], [role=menu], [role=menubar], [role=tablist]")) return false;
+  if (a.closest("td, dd")) return true; // a value in a table looks like the text around it
+  let box = a.parentElement;
+  while (box.parentElement && INLINE.test(box.tagName)) box = box.parentElement;
+  const words = [...box.childNodes].filter(n => n.nodeType === 3 || (INLINE.test(n.nodeName) && !n.contains(a) && !n.querySelector("a")));
+  if (box !== a.parentElement) words.push(...a.parentElement.childNodes);
+  return words.filter(n => n !== a).map(n => n.nodeName === "A" ? "" : n.textContent).join("").replace(/[^\p{L}]/gu, "").length >= 3;
+}
+
 // What an element needs depends on its computed style, so look at each one in idle time.
 let active = false, queue = new Set(), scheduled = false;
 function mark(el) {
-  for (const name of [FILL, FLAT, ICON, TONE, BOX, MASK, BACK, INK]) el.removeAttribute(name); // read the page's own style
+  for (const name of [FILL, FLAT, ICON, TONE, BOX, MASK, BACK, INK, PROSE]) el.removeAttribute(name); // read the page's own style
   if (el === style || el === calm) return;
   if (el.tagName.toLowerCase() === "svg") {
     const { width, height } = el.getBoundingClientRect();
@@ -167,6 +182,7 @@ function mark(el) {
     return;
   }
   if (el.tagName === "IMG") return picture(el);
+  if (el.tagName === "A" && inText(el)) el.setAttribute(PROSE, "");
   const { backgroundImage: image, backgroundColor, maskImage } = getComputedStyle(el);
   if (maskImage.includes("url(") && el.offsetWidth <= 200 && el.offsetHeight <= 64) return el.setAttribute(MASK, "");
   const alpha = (backgroundColor.match(/[\d.]+/g) || [])[3] ?? 1;
@@ -208,6 +224,7 @@ const observer = new MutationObserver(records => {
   for (const r of records) {
     if (r.type === "attributes") { queue.add(r.target); schedule(); }
     else { queue.add(r.target); r.addedNodes.forEach(add); schedule(); } // the target may have gained text
+    if (r.type === "childList" && r.target.nodeType === 1) for (const a of r.target.querySelectorAll(":scope > a")) queue.add(a);
   }
 });
 
