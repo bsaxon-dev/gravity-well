@@ -67,6 +67,9 @@ open(f"{SITE}/links.html", "w").write("""<body style="background:#fff;color:#222
 <p><em>Also <a id="nested" href="#f">this one</a></em></p><table><tr><td><a id="cell" href="#g">Value</a></td></tr></table>
 <a id="card" href="#h"><div>Card title</div></a><p id="late"></p>""")
 open(f"{SITE}/dark.html", "w").write('<body style="margin:0;background:#111;height:600px">')
+open(f"{SITE}/edges.html", "w").write("""<style>body{background:#fff}div{background:#fff;padding:4px}.clear{border:1px solid transparent}.card{background:#f3f3f3}</style>
+<div id="flat" class="clear">Menu</div><button id="bare" style="border:0;background:none">Undo</button>
+<div class="clear" aria-disabled="true"><div id="inner">Merge</div></div><div id="card" class="card">Card</div>""")
 open(f"{SITE}/big.html", "w").write("<body style='background:#fff'>" + "<div><span>row</span></div>" * 10000)
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -126,6 +129,15 @@ with sync_playwright() as p:
     pg.evaluate("document.querySelector('span').textContent='Added later'")
     pg.wait_for_timeout(900)
     check("text added later is backed", pg.evaluate("document.querySelector('span').hasAttribute('data-dt-fill')"))
+    pg.goto(BASE + "edges.html")
+    pg.wait_for_timeout(900)
+    edge = lambda i: pg.evaluate(f"(s=>[s.borderTopStyle,s.borderTopColor,s.outlineStyle])(getComputedStyle(document.getElementById('{i}')))")
+    clear = "rgba(0, 0, 0, 0)"
+    check("a see-through border stays see-through", edge("flat")[1] == clear, edge("flat"))
+    check("a surface matching its backdrop gets no outline", edge("flat")[2] == "none", edge("flat"))
+    check("a borderless button gets no box", edge("bare")[0] == "none", edge("bare"))
+    check("inside a disabled control gets no dashed box", edge("inner")[0] == "none", edge("inner"))
+    check("a card that stands out is still outlined", edge("card")[2] == "solid", edge("card"))
     pg.goto(BASE + "art.html")
     pg.evaluate(f"document.getElementById('other').src='http://localhost:{server.server_port}/ink.png'")  # another site, pixels not readable
     for theme in ("auto", "black", "nebula", "slate", "amber", "pine"):

@@ -14,6 +14,9 @@ const MASK = "data-dt-mask"; // an icon cut out of its background color, filled 
 const BACK = "data-dt-back"; // a picture the page puts on a light backing, which is kept but softened
 const INK = "data-dt-ink"; // dark line art on a see-through picture, lightened so it shows
 const SOFT = "#d4d4d4"; // Default's color for headline and menu links where the theme's own is yellow
+const EDGE = "data-dt-edge"; // has a border that shows
+const CLEAR = "data-dt-clear"; // sides whose border the page keeps see-through, which stay that way
+const BARE = "data-dt-bare"; // a button with no border or background of its own, which gets no box
 const PROSE = "data-dt-prose"; // a link within running text, which has to show that it is one
 const BLUE = "#9cc2ff"; // and its color, with an underline, in that case
 
@@ -23,20 +26,25 @@ function paint(name, adapted) {
   const soft = adapted && (name === "black" || name === "pine"); // the yellow-link themes Default can pick
   const link = soft ? SOFT : c.link;
   const tones = ["bad", "warn", "ok"].map(k => `[${TONE}="${k}"]:not([${READ}]), [${TONE}="${k}"] *:not([${READ}]) { color: ${c[k]} !important; }`).join("\n  ");
+  const clear = [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]].map(([k, side]) => `[${CLEAR}~="${k}"][${CLEAR}][${CLEAR}] { border-${side}-color: transparent !important; }`).join("\n  ");
   const css = `
   :root { color-scheme: ${c.light ? "light" : "dark"} !important; }
-  html, body { background: ${c.bg} !important; }
-  *, ::before, ::after { -webkit-text-fill-color: currentColor !important; border-color: ${c.border} !important; text-shadow: none !important; box-shadow: none !important; transition: none !important; }
+  html:not([${READ}]), body:not([${READ}]) { background: ${c.bg} !important; }
+  *, ::before, ::after { -webkit-text-fill-color: currentColor !important; text-shadow: none !important; transition: none !important; }
+  *:not([${READ}]), ::before, ::after { border-color: ${c.border} !important; box-shadow: none !important; }
   *:not([${READ}]), ::before, ::after { color: ${c.fg} !important; }
-  [${FILL}] { background-color: ${c.bg} !important; }
+  [${FILL}]:not([${READ}]) { background-color: ${c.bg} !important; }
   [${FLAT}] { background-image: none !important; }
   ${tones}
   a:any-link:not([${READ}]), a:any-link *:not([${READ}]) { color: ${link} !important; }
   ${soft ? `a:any-link[${PROSE}]:not([${READ}]), a:any-link[${PROSE}] *:not([${READ}]) { color: ${BLUE} !important; text-decoration: underline !important; }` : ""}
   [${BOX}] { outline: 1px solid ${c.border} !important; outline-offset: -1px; }
-  button, input, select, textarea { background-color: ${c.bg} !important; border: 1px solid ${c.border} !important; }
+  button:not([${READ}]), input:not([${READ}]), select:not([${READ}]), textarea:not([${READ}]) { background-color: ${c.bg} !important; }
+  :where(button, input, select, textarea):where(:not([${READ}], [${BARE}])) { border: 1px solid ${c.border} !important; }
   input[type=image] { border: 0 !important; }
-  :disabled, :disabled *, [aria-disabled="true"], [aria-disabled="true"] * { color: ${c.off} !important; border-color: ${c.off} !important; border-style: dashed !important; }
+  :disabled, :disabled *, [aria-disabled="true"], [aria-disabled="true"] * { color: ${c.off} !important; }
+  [${EDGE}]:is(:disabled, :disabled *, [aria-disabled="true"], [aria-disabled="true"] *) { border-color: ${c.off} !important; border-style: dashed !important; }
+  ${clear}
   [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]) { outline: 3px solid ${c.accent} !important; outline-offset: -3px; }
   ::placeholder { color: ${c.off} !important; }
   ::selection { background: ${c.accent} !important; color: ${c.bg} !important; }
@@ -173,11 +181,37 @@ function inText(a) {
   return words.filter(n => n !== a).map(n => n.nodeName === "A" ? "" : n.textContent).join("").replace(/[^\p{L}]/gu, "").length >= 3;
 }
 
+// The page's own background color behind an element, so only surfaces that stand out get outlined.
+const grounds = new WeakMap(); // element -> its own solid background color
+function backdrop(el) {
+  for (let up = el.parentElement; up; up = up.parentElement) if (grounds.get(up)) return grounds.get(up);
+  return "rgb(255, 255, 255)";
+}
+
 // What an element needs depends on its computed style, so look at each one in idle time.
 let active = false, queue = new Set(), scheduled = false;
 function mark(el) {
-  for (const name of [FILL, FLAT, ICON, TONE, BOX, MASK, BACK, INK, PROSE]) el.removeAttribute(name); // read the page's own style
+  for (const name of [FILL, FLAT, ICON, TONE, BOX, MASK, BACK, INK, PROSE, EDGE, CLEAR, BARE]) el.removeAttribute(name); // read the page's own style
   if (el === style || el === calm) return;
+  el.setAttribute(READ, ""); // lets the page's own style through while it is read
+  const own_style = getComputedStyle(el);
+  const { backgroundImage: image, backgroundColor, maskImage, boxShadow } = own_style;
+  const alpha = (backgroundColor.match(/[\d.]+/g) || [])[3] ?? 1;
+  const gradient = image.includes("gradient(") && !image.includes("url(");
+  let edge = false;
+  const clear = [];
+  for (const side of ["Top", "Right", "Bottom", "Left"]) {
+    if (!parseFloat(own_style[`border${side}Width`]) || /none|hidden/.test(own_style[`border${side}Style`])) continue;
+    const seen = (own_style[`border${side}Color`].match(/[\d.]+/g) || [])[3] ?? 1;
+    if (seen > 0.1) edge = true; else clear.push(side[0].toLowerCase());
+  }
+  el.removeAttribute(READ);
+  grounds.set(el, alpha > 0.5 ? backgroundColor : "");
+  const bare = el.tagName === "BUTTON" && !edge && !gradient && !(alpha > 0.5);
+  const forced = !bare && el.matches("button, input:not([type=image]), select, textarea"); // gets a border from us
+  if (bare) el.setAttribute(BARE, "");
+  if (edge || forced) el.setAttribute(EDGE, "");
+  if (clear.length && !forced) el.setAttribute(CLEAR, clear.join(" "));
   if (el.tagName.toLowerCase() === "svg") {
     const { width, height } = el.getBoundingClientRect();
     if (width <= 48 && height <= 48) el.setAttribute(ICON, "");
@@ -185,19 +219,18 @@ function mark(el) {
   }
   if (el.tagName === "IMG") return picture(el);
   if (el.tagName === "A" && inText(el)) el.setAttribute(PROSE, "");
-  const { backgroundImage: image, backgroundColor, maskImage } = getComputedStyle(el);
   if (maskImage.includes("url(") && el.offsetWidth <= 200 && el.offsetHeight <= 64) return el.setAttribute(MASK, "");
-  const alpha = (backgroundColor.match(/[\d.]+/g) || [])[3] ?? 1;
-  const gradient = image.includes("gradient(") && !image.includes("url(");
   // Text gets its own backing, so it stays readable on top of a light picture.
   const text = [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
   if (text || gradient || alpha > 0.5) el.setAttribute(FILL, "");
   if (gradient) el.setAttribute(FLAT, "");
-  if ((alpha > 0.5 || gradient) && !el.matches("html, body, button, input, select, textarea")) el.setAttribute(BOX, "");
+  // A card shows its edge by a color of its own or a shadow. One that matches what is behind it needs no box.
+  const raised = alpha > 0.5 && (backgroundColor !== backdrop(el) || boxShadow !== "none");
+  if ((raised || gradient) && !edge && !el.matches("html, body, button, input, select, textarea")) el.setAttribute(BOX, "");
   // A status shows as a colored badge, or as a text color that differs from the surroundings.
   el.setAttribute(READ, "");
   const own = getComputedStyle(el).color;
-  const status = tone(backgroundColor) || (el.parentElement && own !== getComputedStyle(el.parentElement).color && tone(own));
+  const status = tone(el.matches("button, input, select, textarea") ? "" : backgroundColor) || (el.parentElement && own !== getComputedStyle(el.parentElement).color && tone(own));
   el.removeAttribute(READ);
   if (status && el !== document.body && el !== document.documentElement && !el.closest("a[href]")) el.setAttribute(TONE, status);
 }
