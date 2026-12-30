@@ -2,7 +2,7 @@
 // Declared with var because this file can be injected into a tab that already has it.
 var THEME_NAMES = { auto: "Default (match the site)", black: "Black", slate: "Slate (softer dark)", yellow: "Yellow on black", harbor: "Neon harbor", navy: "Deep navy", nebula: "Nebula (violet)", pine: "Pine shadow", meadow: "Meadow", amber: "Amber on black", green: "Green on black", ember: "Ember (warm charcoal)", deepsea: "Deep sea", graphite: "Graphite", cherry: "Black cherry", cyan: "Cyan on black" };
 var THEMES = {
-  black: { bg: "#000000", fg: "#ffffff", link: "#ffff00", border: "#ffffff", off: "#a6a6a6", bad: "#ff8080", warn: "#ffb347", ok: "#3dff7a", accent: "#1aebff", focus: "#f38518", info: "#5fd7c0", place: "#f0d36a" },
+  black: { bg: "#000000", fg: "#ffffff", link: "#ffff00", border: "#808080", off: "#a6a6a6", bad: "#ff8080", warn: "#ffb347", ok: "#3dff7a", accent: "#1aebff", focus: "#f38518", info: "#5fd7c0", place: "#f0d36a" },
   slate: { bg: "#2d3236", fg: "#ffffff", link: "#70ebde", border: "#b6b6b6", off: "#a6a6a6", bad: "#ff9b9b", warn: "#ffd27f", ok: "#7ee787", accent: "#8ee3f0", focus: "#f38518", info: "#ffcfa0", place: "#b5e655" },
   yellow: { bg: "#000000", fg: "#ffff00", link: "#00ffff", border: "#ffff00", off: "#a6a600", bad: "#ff8080", warn: "#ff9d2e", ok: "#3dff7a", accent: "#ffffff", focus: "#ff66ff", info: "#7fd0d0", place: "#f0d36a" },
   harbor: { bg: "#16161e", fg: "#e6e9ff", link: "#7dcfff", border: "#a9b1ff", off: "#a3a8c3", bad: "#ff8fa3", warn: "#ffcf70", ok: "#8cf0a0", accent: "#d0a8ff", focus: "#ff9e3d", info: "#40c9a8", place: "#f0d36a" },

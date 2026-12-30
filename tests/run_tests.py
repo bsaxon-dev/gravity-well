@@ -161,7 +161,7 @@ with sync_playwright() as p:
     shot()
     look = lambda i: pg.evaluate(f"(s=>[s.color,s.textDecorationLine])(getComputedStyle(document.getElementById('{i}')))")
     for i in ("prose", "listed", "nested", "cell", "added"):
-        check(f"default: a link in text is blue and underlined ({i})", look(i) == ["rgb(156, 194, 255)", "underline"], look(i))
+        check(f"default: a link in text is blue and underlined ({i})", look(i) == ["rgb(134, 171, 217)", "underline"], look(i))
     for i in ("menu", "headline", "item", "card"):
         check(f"default: a headline or menu link stays muted white ({i})", look(i)[0] == "rgb(212, 212, 212)", look(i))
     pg.screenshot(path=os.path.join(tempfile.gettempdir(), "gravity-links.png"))

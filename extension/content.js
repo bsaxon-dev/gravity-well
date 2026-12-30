@@ -18,7 +18,7 @@ const EDGE = "data-dt-edge"; // has a border that shows
 const CLEAR = "data-dt-clear"; // sides whose border the page keeps see-through, which stay that way
 const BARE = "data-dt-bare"; // a button with no border or background of its own, which gets no box
 const PROSE = "data-dt-prose"; // a link within running text, which has to show that it is one
-const BLUE = "#9cc2ff"; // and its color, with an underline, in that case
+const BLUE = "#86abd9"; // and its color, with an underline, in that case
 
 const style = document.createElement("style");
 function paint(name, adapted) {
