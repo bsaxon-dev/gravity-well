@@ -21,6 +21,7 @@ const PROSE = "data-dt-prose"; // a link within running text, which has to show 
 const BLUE = "#86abd9"; // and its color, with an underline, in that case
 
 const style = document.createElement("style");
+const sheet = new CSSStyleSheet(); // the same rules for web components, whose shadow roots page styles do not reach
 function paint(name, adapted) {
   const c = THEMES[name] || THEMES.black;
   const soft = adapted && (name === "black" || name === "pine"); // the yellow-link themes Default can pick
@@ -58,7 +59,9 @@ function paint(name, adapted) {
   [${BACK}] { background-color: #cfcfcf !important; }
   [${INK}] { filter: invert(1) hue-rotate(180deg) !important; }
 `;
-  if (style.textContent !== css) style.textContent = css; // rewriting it unchanged would count as a page change
+  if (style.textContent === css) return; // rewriting it unchanged would count as a page change
+  style.textContent = css;
+  sheet.replaceSync(css);
 }
 // Auto picks the theme from the site's own main color.
 function themeFor(color) {
@@ -174,23 +177,27 @@ function inText(a) {
   if (!a.textContent.trim() || a.querySelector("h1, h2, h3, h4, h5, h6, p, div")) return false;
   if (a.closest("h1, h2, h3, h4, h5, h6, nav, header, footer, button, [role=navigation], [role=menu], [role=menubar], [role=tablist]")) return false;
   if (a.closest("td, dd")) return true; // a value in a table looks like the text around it
-  let box = a.parentElement;
+  let box = a.parentNode; // a shadow root, for a link at the top of a web component
   while (box.parentElement && INLINE.test(box.tagName)) box = box.parentElement;
   const words = [...box.childNodes].filter(n => n.nodeType === 3 || (INLINE.test(n.nodeName) && !n.contains(a) && !n.querySelector("a")));
-  if (box !== a.parentElement) words.push(...a.parentElement.childNodes);
+  if (box !== a.parentNode) words.push(...a.parentNode.childNodes);
   return words.filter(n => n !== a).map(n => n.nodeName === "A" ? "" : n.textContent).join("").replace(/[^\p{L}]/gu, "").length >= 3;
 }
+
+// What an element is drawn inside, stepping out of a web component to the element that holds it.
+const around = el => el.assignedSlot || el.parentElement || el.getRootNode().host;
 
 // The page's own background color behind an element, so only surfaces that stand out get outlined.
 const grounds = new WeakMap(); // element -> its own solid background color
 function backdrop(el) {
-  for (let up = el.parentElement; up; up = up.parentElement) if (grounds.get(up)) return grounds.get(up);
+  for (let up = around(el); up; up = around(up)) if (grounds.get(up)) return grounds.get(up);
   return "rgb(255, 255, 255)";
 }
 
 // What an element needs depends on its computed style, so look at each one in idle time.
 let active = false, queue = new Set(), scheduled = false;
 function mark(el) {
+  if (el.shadowRoot && !roots.has(el.shadowRoot)) enter(el.shadowRoot);
   for (const name of [FILL, FLAT, ICON, TONE, BOX, MASK, BACK, INK, PROSE, EDGE, CLEAR, BARE]) el.removeAttribute(name); // read the page's own style
   if (el === style || el === calm) return;
   el.setAttribute(READ, ""); // lets the page's own style through while it is read
@@ -220,6 +227,8 @@ function mark(el) {
   if (el.tagName === "IMG") return picture(el);
   if (el.tagName === "A" && inText(el)) el.setAttribute(PROSE, "");
   if (maskImage.includes("url(") && el.offsetWidth <= 200 && el.offsetHeight <= 64) return el.setAttribute(MASK, "");
+  // An empty layer that clicks pass through only fades out what is under it. Made solid, it would hide it.
+  if (gradient && !(alpha > 0.5) && !el.childNodes.length && own_style.pointerEvents === "none") return el.setAttribute(FLAT, "");
   // Text gets its own backing, so it stays readable on top of a light picture.
   const text = [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim());
   if (text || gradient || alpha > 0.5) el.setAttribute(FILL, "");
@@ -230,7 +239,7 @@ function mark(el) {
   // A status shows as a colored badge, or as a text color that differs from the surroundings.
   el.setAttribute(READ, "");
   const own = getComputedStyle(el).color;
-  const status = tone(el.matches("button, input, select, textarea") ? "" : backgroundColor) || (el.parentElement && own !== getComputedStyle(el.parentElement).color && tone(own));
+  const status = tone(el.matches("button, input, select, textarea") ? "" : backgroundColor) || (around(el) && own !== getComputedStyle(around(el)).color && tone(own));
   el.removeAttribute(READ);
   if (status && el !== document.body && el !== document.documentElement && !el.closest("a[href]")) el.setAttribute(TONE, status);
 }
@@ -250,30 +259,66 @@ function schedule() {
 }
 function add(root) {
   if (root.nodeType !== 1) return;
-  queue.add(root);
-  for (const el of root.getElementsByTagName("*")) queue.add(el);
+  for (const el of [root, ...root.getElementsByTagName("*")]) {
+    queue.add(el);
+    if (el.shadowRoot) enter(el.shadowRoot);
+    else if (el.localName.includes("-")) { waiting.add(el); wait(); }
+  }
   schedule();
 }
+
+// Web components keep their content in a shadow root, which has to be styled and watched separately.
+const WATCH = { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "src", "srcset"] };
+let roots = new WeakSet(); // shadow roots being watched
+function adopt(root) {
+  if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets.push(sheet);
+}
+function enter(root) {
+  adopt(root);
+  if (!roots.has(root)) { roots.add(root); observer.observe(root, WATCH); }
+  for (const el of root.children) add(el);
+}
+// A component whose code loads late gains its shadow root without any page change to notice, so check back.
+const waiting = new Set();
+let waitTimer = 0;
+function wait() {
+  waitTimer ||= setTimeout(() => {
+    waitTimer = 0;
+    for (const el of [...waiting]) {
+      if (el.isConnected && !el.shadowRoot && !el.matches(":defined")) continue;
+      waiting.delete(el);
+      if (el.isConnected && el.shadowRoot) enter(el.shadowRoot);
+    }
+    if (waiting.size) wait();
+  }, 300);
+}
 const observer = new MutationObserver(records => {
-  if (records.some(r => r.target !== style && r.target !== document.documentElement)) adapt();
+  if (records.some(r => r.target !== style && r.target !== document.documentElement && document.contains(r.target))) adapt();
   for (const r of records) {
-    if (r.type === "attributes") { queue.add(r.target); schedule(); }
-    else { queue.add(r.target); r.addedNodes.forEach(add); schedule(); } // the target may have gained text
+    const target = r.target.nodeType === 11 ? r.target.host : r.target;
+    if (target !== r.target) adopt(r.target); // the component may have replaced its stylesheets
+    if (r.type === "attributes") { queue.add(target); schedule(); }
+    else { queue.add(target); r.addedNodes.forEach(add); schedule(); } // the target may have gained text
     if (r.type === "childList" && r.target.nodeType === 1) for (const a of r.target.querySelectorAll(":scope > a")) queue.add(a);
   }
 });
 
 function setActive(on) {
+  sheet.disabled = !on;
   if (on) {
     if (!style.isConnected) document.documentElement.append(calm, style);
     if (!active) {
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "src", "srcset"] });
+      observer.observe(document.documentElement, WATCH);
       add(document.documentElement);
     }
   } else {
     style.remove();
     calm.remove();
     observer.disconnect();
+    roots = new WeakSet();
+    clearTimeout(waitTimer);
+    waitTimer = 0;
+    waiting.clear();
     queue.clear();
   }
   active = on;

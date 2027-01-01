@@ -69,8 +69,20 @@ open(f"{SITE}/links.html", "w").write("""<body style="background:#fff;color:#222
 open(f"{SITE}/dark.html", "w").write('<body style="margin:0;background:#111;height:600px">')
 open(f"{SITE}/edges.html", "w").write("""<style>body{background:#fff}div{background:#fff;padding:4px}.clear{border:1px solid transparent}.card{background:#f3f3f3}</style>
 <div id="flat" class="clear">Menu</div><button id="bare" style="border:0;background:none">Undo</button>
-<div class="clear" aria-disabled="true"><div id="inner">Merge</div></div><div id="card" class="card">Card</div>""")
+<div class="clear" aria-disabled="true"><div id="inner">Merge</div></div><div id="card" class="card">Card</div>
+<div id="fade" style="height:20px;background:linear-gradient(transparent,#fff);pointer-events:none"></div>""")
 open(f"{SITE}/big.html", "w").write("<body style='background:#fff'>" + "<div><span>row</span></div>" * 10000)
+
+open(f"{SITE}/shadow.html", "w").write("""<body style="margin:0;background:#fff"><x-outer></x-outer><x-late></x-late><x-slot><p id="slotted">Slotted</p></x-slot><script>
+const make = (tag, html) => customElements.define(tag, class extends HTMLElement { connectedCallback() {
+  if (this.shadowRoot) return;
+  const sheet = new CSSStyleSheet(); sheet.replaceSync("div{background:#fff;color:#222;height:60px}");
+  this.attachShadow({mode: "open"}).adoptedStyleSheets = [sheet]; this.shadowRoot.innerHTML = html; } });
+make("x-inner", '<div id="tile">Tile <img src="skin.png" width="40" height="40"></div><a href="#x">Top link</a>');
+make("x-outer", '<div id="results">Results</div><x-inner></x-inner>');
+make("x-slot", '<div><slot></slot></div>');
+setTimeout(() => make("x-late", '<div id="late">Late</div>'), 1500);
+</script>""")
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -137,7 +149,36 @@ with sync_playwright() as p:
     check("a surface matching its backdrop gets no outline", edge("flat")[2] == "none", edge("flat"))
     check("a borderless button gets no box", edge("bare")[0] == "none", edge("bare"))
     check("inside a disabled control gets no dashed box", edge("inner")[0] == "none", edge("inner"))
+    fade = pg.evaluate("(s=>[s.backgroundImage,s.backgroundColor,s.outlineStyle])(getComputedStyle(document.getElementById('fade')))")
+    check("a fade over the page does not turn solid", fade == ["none", clear, "none"], fade)
     check("a card that stands out is still outlined", edge("card")[2] == "solid", edge("card"))
+    # Web components: their shadow roots are themed too, however deep or late.
+    pg.goto(BASE + "shadow.html")
+    inside = lambda path, k="backgroundColor": pg.evaluate("""([path, k]) => { let at = document;
+        path.forEach((s, i) => { at = (i ? at.shadowRoot : at).querySelector(s); }); return getComputedStyle(at)[k]; }""", [path, k])
+    dark, white = "rgb(0, 0, 0)", "rgb(255, 255, 255)"
+    im = shot()
+    check("web component turns dark", inside(["x-outer", "#results"]) == dark and im.getpixel((600, 30)) == (0, 0, 0), im.getpixel((600, 30)))
+    check("nested web component turns dark", inside(["x-outer", "x-inner", "#tile"]) == dark and im.getpixel((600, 90)) == (0, 0, 0), im.getpixel((600, 90)))
+    check("web component text turns light", inside(["x-outer", "x-inner", "#tile"], "color") == white)
+    check("link at the top of a web component", inside(["x-outer", "x-inner", "a"], "color") == "rgb(212, 212, 212)")
+    got = im.getpixel((55, 80))
+    check("photo in a web component keeps its color", diff(got, COLORS["skin"]) <= 12, got)
+    pg.wait_for_timeout(1500)
+    check("web component defined late turns dark", inside(["x-late", "#late"]) == dark, inside(["x-late", "#late"]))
+    pg.evaluate("document.querySelector('x-outer').shadowRoot.append(document.createElement('x-inner'))")
+    pg.wait_for_timeout(900)
+    check("web component added inside another turns dark", inside(["x-outer", "x-inner:last-child", "#tile"]) == dark)
+    sw.evaluate("chrome.storage.sync.set({theme:'slate'})")
+    pg.wait_for_timeout(900)
+    check("web components follow a theme change", inside(["x-outer", "#results"]) == "rgb(45, 50, 54)", inside(["x-outer", "#results"]))
+    sw.evaluate("chrome.storage.sync.remove('theme')")
+    toggle()
+    pg.wait_for_timeout(900)
+    check("turning off restores web components", inside(["x-outer", "x-inner", "#tile"]) == white and inside(["x-outer", "x-inner", "#tile"], "color") == "rgb(34, 34, 34)")
+    toggle()
+    pg.wait_for_timeout(900)
+    check("turning on again darkens web components", inside(["x-outer", "x-inner", "#tile"]) == dark)
     pg.goto(BASE + "art.html")
     pg.evaluate(f"document.getElementById('other').src='http://localhost:{server.server_port}/ink.png'")  # another site, pixels not readable
     for theme in ("auto", "black", "nebula", "slate", "amber", "pine"):
